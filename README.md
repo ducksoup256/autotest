@@ -21,3 +21,17 @@ Run the automated tests from the repository root:
 ```sh
 python -B -m unittest discover -s tests -v
 ```
+
+## Adding stock
+
+Use `add_stock` to increase an existing item or introduce a new item. The function updates the supplied inventory in place and returns the resulting quantity.
+
+```python
+from workshop.inventory import add_stock, create_inventory
+
+inventory = create_inventory()
+add_stock(inventory, "bolt", 5)  # 17
+add_stock(inventory, "hammer", 3)  # 3
+```
+
+The item must be a string containing at least one non-whitespace character. Valid identifiers retain their exact spelling and whitespace. The quantity must be a positive integer. Invalid types, including Boolean quantities, raise `TypeError`. Empty or whitespace-only identifiers and nonpositive integer quantities raise `ValueError`. Rejected additions leave the entire inventory unchanged.
