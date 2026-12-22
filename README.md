@@ -19,5 +19,5 @@ Each new inventory is independent. Item identifiers are case-sensitive and stock
 Run the automated tests from the repository root:
 
 ```sh
-python -B -m unittest discover -v
+python -B -m unittest discover -s tests -v
 ```

@@ -25,5 +25,6 @@
 | B00-AT-09 | Query `Bolt` | `0` |
 | B00-AT-10 | Query existing and unknown items | Inventory remains unchanged |
 | B00-AT-11 | Query an empty inventory | `0`; dictionary remains empty |
+| B00-AT-12 | Import inventory module in a fresh Python subprocess | Exit code `0`; empty stdout and stderr |
 
-The cumulative suite also checks silent package imports (B00-R03).
+Run the cumulative suite from the repository root with `python -B -m unittest discover -s tests -v`.

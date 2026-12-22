@@ -50,7 +50,7 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(get_stock(inventory, "bolt"), 0)
         self.assertEqual(inventory, {})
 
-    def test_package_imports_are_silent(self):
+    def test_b00_at_12_package_imports_are_silent(self):
         result = subprocess.run(
             [sys.executable, "-B", "-c", "import workshop.inventory; import tests"],
             capture_output=True,
