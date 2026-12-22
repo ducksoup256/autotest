@@ -4,7 +4,7 @@ The following commands were executed from the repository root using the installe
 
 ```text
 python -B -m unittest discover -s tests -p test_av2_protocol.py -v
-Ran 23 tests
+Ran 28 tests
 OK
 PROTOCOL_TEST_EXIT=0
 ```
@@ -16,4 +16,4 @@ OK
 APPLICATION_TEST_EXIT=0
 ```
 
-The protocol suite used a fake adapter and fake clock exclusively. All 23 protocol tests and all 60 existing application tests passed. No live transport or external action was exercised by the harness.
+The protocol suite used a fake adapter and fake clock exclusively. All 28 protocol tests and all 60 existing application tests passed. No live transport or external action was exercised by the harness.

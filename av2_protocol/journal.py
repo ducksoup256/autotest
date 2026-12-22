@@ -21,6 +21,7 @@ class Journal:
         self.lock = self.path.with_suffix(self.path.suffix + ".lock")
         self.data = None
         self.writer = None
+        self.session = None
 
     def __enter__(self):
         try:
@@ -40,17 +41,29 @@ class Journal:
         except (OSError, ValueError, KeyError, TypeError, JournalError) as error:
             self.__exit__(None, None, None)
             raise JournalError("checkpoint unavailable or corrupt") from error
+        self.session = object()
         return self
 
     def __exit__(self, *_):
+        self.session = None
         if self.writer is not None:
             os.close(self.writer)
             self.writer = None
             self.lock.unlink()
 
+    def require_usable(self, session=None):
+        if self.writer is None or self.session is None or (session is not None and session is not self.session):
+            raise JournalError("journal session invalid; reopen and reconcile")
+
     def save(self):
-        if self.writer is None:
-            raise JournalError("writer lock required")
+        self.require_usable()
+        try:
+            self._write_snapshot()
+        except BaseException:
+            self.session = None
+            raise
+
+    def _write_snapshot(self):
         wrapper = {"data": self.data, "sha256": hashlib.sha256(canonical(self.data)).hexdigest()}
         temp_path = None
         try:
@@ -71,5 +84,6 @@ class Journal:
                 temp_path.unlink()
 
     def event(self, kind, **details):
+        self.require_usable()
         self.data["events"].append({"kind": kind, **details})
         self.save()

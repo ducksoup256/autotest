@@ -21,12 +21,15 @@ class Outcome:
             raise ValueError("invalid retry-after")
 
 
-def identity(base, head, test_hashes):
+def identity(base, head, test_hashes, required_tests):
     if not all(re.fullmatch(r"[0-9a-f]{40}", value) for value in (base, head)):
         raise ProtocolError("invalid commit identity")
     if not test_hashes or any(not path or not re.fullmatch(r"[0-9a-f]{64}", value) for path, value in test_hashes.items()):
         raise ProtocolError("invalid test identity")
-    return {"base": base, "head": head, "test_hashes": dict(sorted(test_hashes.items()))}
+    if type(required_tests) is not int or required_tests <= 0:
+        raise ProtocolError("positive independently required test count needed")
+    return {"base": base, "head": head, "test_hashes": dict(sorted(test_hashes.items())),
+            "required_tests": required_tests}
 
 
 class Protocol:
@@ -35,7 +38,9 @@ class Protocol:
     DELAYS = (30, 60, 120)
 
     def __init__(self, journal, adapter, clock, *, run, assignment, phase, message, developer, reviewer, expected):
+        journal.require_usable()
         self.journal = journal
+        self.session = journal.session
         self.adapter = adapter
         self.clock = clock
         if not all(isinstance(value, str) and value for value in (run, assignment, phase, message, developer, reviewer)):
@@ -44,7 +49,7 @@ class Protocol:
             raise ProtocolError("independent reviewer required")
         spec = {"run": run, "assignment": assignment, "phase": phase, "message": message,
                 "developer": developer, "reviewer": reviewer,
-                "expected": identity(expected["base"], expected["head"], expected["test_hashes"])}
+                "expected": identity(expected["base"], expected["head"], expected["test_hashes"], expected.get("required_tests"))}
         existing = journal.data["assignment"]
         if existing is None:
             journal.data["assignment"] = {"spec": spec, "state": "pending", "evidence": None, "approval": None}
@@ -54,8 +59,12 @@ class Protocol:
         self.record = journal.data["assignment"]
         self.spec = spec
 
+    def _check_session(self):
+        self.journal.require_usable(self.session)
+
     @property
     def state(self):
+        self._check_session()
         return self.record["state"]
 
     def key(self, operation):
@@ -74,6 +83,7 @@ class Protocol:
         return "blocked"
 
     def dispatch(self, *, scope=True, permitted=True):
+        self._check_session()
         if self.state != "pending":
             return self.state
         if not scope or not permitted:
@@ -81,6 +91,7 @@ class Protocol:
         return self._effect("dispatch")
 
     def evidence(self, message, submitted, *, exit_code, passed, total):
+        self._check_session()
         if message != self.spec["message"] or submitted != self.spec["expected"]:
             raise ProtocolError("stale or mismatched evidence")
         value = {"identity": submitted, "exit_code": exit_code, "passed": passed, "total": total}
@@ -91,22 +102,30 @@ class Protocol:
         if type(exit_code) is not int or type(passed) is not int or type(total) is not int or total <= 0 or passed < 0 or passed > total:
             raise ProtocolError("invalid evidence counts")
         self.record["evidence"] = value
-        if exit_code != 0 or passed != total:
-            return self._block("tests failed")
+        if not self._passed_evidence(self.spec["expected"]):
+            return self._block("tests failed or required test count not met")
         self._transition("evidence-ready")
         return self.state
 
+    def _passed_evidence(self, current):
+        evidence = self.record["evidence"]
+        return bool(evidence and evidence["identity"] == current
+                    and evidence["exit_code"] == 0
+                    and evidence["passed"] == evidence["total"] == self.spec["expected"]["required_tests"])
+
     def publish(self, current, *, scope=True, permitted=True):
         """Simulate publication of the exact tested head before independent review."""
+        self._check_session()
         if self.state != "evidence-ready":
             raise ProtocolError("publication requires passed evidence")
         if not scope or not permitted:
             return self._block("publication scope or permission denied")
-        if current != self.spec["expected"]:
-            return self._block("stale publication identity")
+        if current != self.spec["expected"] or not self._passed_evidence(current):
+            return self._block("stale publication identity or incomplete evidence")
         return self._effect("push")
 
     def review(self, message, reviewer, accepted_identity, *, accepted):
+        self._check_session()
         if message != self.spec["message"] or reviewer != self.spec["reviewer"] or accepted_identity != self.spec["expected"]:
             raise ProtocolError("stale or non-independent review")
         approval = {"reviewer": reviewer, "identity": accepted_identity, "accepted": accepted}
@@ -114,6 +133,8 @@ class Protocol:
             return self.state
         if self.state != "evidence-ready" or self.record["approval"] is not None:
             raise ProtocolError("review requires exact passed evidence")
+        if not self._passed_evidence(accepted_identity):
+            raise ProtocolError("review requires exact required test count")
         publication = self.journal.data["operations"].get(self.key("push"))
         if not publication or publication["status"] != "applied":
             raise ProtocolError("review requires verified publication")
@@ -124,22 +145,22 @@ class Protocol:
         return self.state
 
     def integrate(self, current, *, scope=True, permitted=True):
+        self._check_session()
         if self.state == "integrated":
             return self.state
         if self.state != "reviewed":
             raise ProtocolError("integration requires independent acceptance")
         if not scope or not permitted:
             return self._block("integration scope or permission denied")
-        evidence = self.record["evidence"]
         approval = self.record["approval"]
-        if (current != self.spec["expected"] or not evidence or evidence["identity"] != current
-                or evidence["exit_code"] != 0 or evidence["passed"] != evidence["total"]
+        if (current != self.spec["expected"] or not self._passed_evidence(current)
                 or not approval or approval["identity"] != current
                 or approval["reviewer"] != self.spec["reviewer"] or approval["accepted"] is not True):
             return self._block("stale head, test identity or acceptance")
         return self._effect("integrate")
 
     def _effect(self, operation):
+        self._check_session()
         key = self.key(operation)
         operations = self.journal.data["operations"]
         entry = operations.setdefault(key, {"operation": operation, "status": "ready", "attempts": 0, "probes": 0, "due": 0})

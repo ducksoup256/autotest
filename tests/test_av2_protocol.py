@@ -1,7 +1,9 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from av2_protocol.journal import Journal, JournalError
 from av2_protocol.protocol import Outcome, Protocol, ProtocolError, identity
@@ -15,7 +17,7 @@ class ProtocolTests(unittest.TestCase):
         self.path = Path(directory.name) / "checkpoint.json"
         self.clock = FakeClock()
         self.adapter = FakeAdapter()
-        self.expected = identity("a" * 40, "b" * 40, {"tests/example.py": "c" * 64})
+        self.expected = identity("a" * 40, "b" * 40, {"tests/example.py": "c" * 64}, required_tests=3)
         self.settings = dict(run="demo-run", assignment="demo-task", phase="demo-phase",
                              message="demo-message", developer="demo-developer",
                              reviewer="demo-reviewer", expected=self.expected)
@@ -308,3 +310,111 @@ class ProtocolTests(unittest.TestCase):
             with self.assertRaises(ProtocolError):
                 self.controller(journal, message="different-message")
         self.assertEqual(self.adapter.sends, [])
+
+    def test_failed_acceptance_persistence_invalidates_controller(self):
+        journal = Journal(self.path)
+        with journal:
+            protocol = self.controller(journal)
+            protocol.dispatch()
+            self.evidence(protocol)
+            protocol.publish(self.expected)
+            with patch("av2_protocol.journal.os.replace", side_effect=OSError("disk unavailable")):
+                with self.assertRaises(OSError):
+                    protocol.review("demo-message", "demo-reviewer", self.expected, accepted=True)
+            with self.assertRaises(JournalError):
+                protocol.integrate(self.expected)
+            self.assertEqual([operation for _, operation in self.adapter.sends], ["dispatch", "push"])
+        with journal:
+            resumed = self.controller(journal)
+            self.assertEqual(resumed.state, "evidence-ready")
+            with self.assertRaises(JournalError):
+                protocol.integrate(self.expected)
+            with self.assertRaises(ProtocolError):
+                resumed.integrate(self.expected)
+            self.assertEqual(resumed.review("demo-message", "demo-reviewer", self.expected, accepted=True), "reviewed")
+            self.assertEqual(resumed.integrate(self.expected), "integrated")
+            self.assertEqual([operation for _, operation in self.adapter.sends], ["dispatch", "push", "integrate"])
+
+    def test_failed_intent_persistence_prevents_dispatch(self):
+        with Journal(self.path) as journal:
+            protocol = self.controller(journal)
+            with patch("av2_protocol.journal.os.replace", side_effect=OSError("disk unavailable")):
+                with self.assertRaises(OSError):
+                    protocol.dispatch()
+            with self.assertRaises(JournalError):
+                protocol.dispatch()
+            self.assertEqual(self.adapter.sends, [])
+            self.assertEqual(self.adapter.effects, {})
+        with Journal(self.path) as journal:
+            protocol = self.controller(journal)
+            self.assertEqual(protocol.state, "pending")
+            self.assertEqual(protocol.dispatch(), "acknowledged")
+            self.assertEqual(len(self.adapter.sends), 1)
+
+    def test_persistence_after_applied_effect_reconciles_without_resend(self):
+        replace = os.replace
+        for operation in ("dispatch", "push", "integrate"):
+            with self.subTest(operation=operation):
+                with tempfile.TemporaryDirectory(dir=Path.cwd()) as directory:
+                    self.adapter = FakeAdapter()
+                    path = Path(directory) / "checkpoint.json"
+                    with Journal(path) as journal:
+                        protocol = self.controller(journal)
+                        if operation == "push":
+                            protocol.dispatch()
+                            self.evidence(protocol)
+                        elif operation == "integrate":
+                            protocol = self.reviewed(journal)
+                        key = protocol.key(operation)
+                        writes = []
+
+                        def fail_after_intent(source, destination):
+                            writes.append(destination)
+                            if len(writes) == 2:
+                                raise OSError("disk unavailable after effect")
+                            replace(source, destination)
+
+                        def perform(controller):
+                            if operation == "dispatch":
+                                return controller.dispatch()
+                            if operation == "push":
+                                return controller.publish(self.expected)
+                            return controller.integrate(self.expected)
+
+                        with patch("av2_protocol.journal.os.replace", side_effect=fail_after_intent):
+                            with self.assertRaises(OSError):
+                                perform(protocol)
+                        with self.assertRaises(JournalError):
+                            perform(protocol)
+                        self.assertIn(key, self.adapter.effects)
+                    with Journal(path) as journal:
+                        resumed = self.controller(journal)
+                        self.assertEqual(journal.data["operations"][key]["status"], "unknown")
+                        self.assertEqual(perform(resumed), {"dispatch": "acknowledged", "push": "evidence-ready", "integrate": "integrated"}[operation])
+                        self.assertEqual(self.adapter.sends.count((key, operation)), 1)
+                        self.assertEqual(self.adapter.probes.count(key), 1)
+
+    def test_passing_incomplete_suite_cannot_authorize_any_later_effect(self):
+        with Journal(self.path) as journal:
+            protocol = self.controller(journal)
+            protocol.dispatch()
+            self.assertEqual(self.evidence(protocol, passed=2, total=2), "blocked")
+            with self.assertRaises(ProtocolError):
+                protocol.publish(self.expected)
+            with self.assertRaises(ProtocolError):
+                protocol.review("demo-message", "demo-reviewer", self.expected, accepted=True)
+            with self.assertRaises(ProtocolError):
+                protocol.integrate(self.expected)
+            self.assertEqual([operation for _, operation in self.adapter.sends], ["dispatch"])
+        with Journal(self.path) as journal:
+            with self.assertRaises(ProtocolError):
+                self.controller(journal, expected={**self.expected, "required_tests": 2})
+            protocol = self.controller(journal)
+            self.assertEqual(protocol.state, "blocked")
+            self.assertEqual(journal.data["assignment"]["spec"]["expected"]["required_tests"], 3)
+
+    def test_required_count_must_be_positive_integer(self):
+        for invalid in (0, -1, True, 3.0, None):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(ProtocolError):
+                    identity("a" * 40, "b" * 40, {"tests/example.py": "c" * 64}, required_tests=invalid)
