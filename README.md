@@ -52,3 +52,5 @@ Removing all available stock leaves the item present with quantity zero. The ite
 ## Inventory usage notes
 
 Inventory quantities represent individual units. Item identifiers are case-sensitive.
+
+Removing all available units leaves the item in the inventory with a quantity of zero.
