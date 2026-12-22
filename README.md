@@ -48,3 +48,9 @@ remove_stock(inventory, "bolt", 5)  # 7
 ```
 
 Removing all available stock leaves the item present with quantity zero. The item and quantity use the same validation rules as stock addition. An unknown item raises `KeyError`; insufficient stock raises `ValueError`. Rejected removals leave the entire inventory unchanged.
+
+## Inventory usage notes
+
+Inventory quantities represent individual units. Item identifiers are case-sensitive.
+
+Removing all available units leaves the item in the inventory with a quantity of zero.
