@@ -118,3 +118,49 @@ The cumulative suite includes 12 B00 regression tests and 20 A01 acceptance test
 | A02-AT-28 | Remove `True` using empty identifier `""` | `ValueError`, not `TypeError`; inventory unchanged |
 
 The cumulative suite includes 12 B00, 20 A01 and 28 A02 tests. All 60 must pass with process exit code `0` using `python -B -m unittest discover -s tests -v` from the repository root.
+
+## A03 inventory reporting
+
+| Requirement | Contract |
+| --- | --- |
+| A03-R01 | `format_inventory(inventory: dict[str, int]) -> str` returns a deterministic report without mutation, output, prompts, file or network access, or global-state changes. Malformed inventories are outside scope. |
+| A03-R02 | Header `Workshop inventory`, one `identifier: quantity` line per item, and `Total units: N` using the sum of quantities. Single newlines separate lines, with no trailing newline or additional blank lines. |
+| A03-R03 | Sort identifiers using `sorted(inventory)`; preserve identifiers verbatim and include zero-stock entries. |
+| A03-R04 | Empty inventory reports only `Workshop inventory` and `Total units: 0`. |
+| A03-R05 | `main(argv: list[str] \| None = None) -> int` reports a fresh inventory for no arguments, displays help for exactly `--help` or `-h`, and rejects all other combinations. If `argv` is `None`, use actual command-line arguments; explicit lists remain unchanged. |
+| A03-R06 | Report and help go to stdout with exactly one trailing newline and no stderr. Help is `Usage: python -m workshop.cli [--help]`. Invalid arguments generate only `Error: unsupported arguments` followed by a newline on stderr. Success returns `0`; invalid arguments return `2`. |
+| A03-R07 | Module execution propagates `main()` status as the process exit code. Imports are silent and do not initiate execution; direct calls return status without raising `SystemExit`. |
+| A03-R08 | Reports accurately reflect additions, removals, new items and depleted items without modifying the inventory. Preserve accepted inventory interfaces and implementations. |
+| A03-R09 | Document report usage, CLI invocation and output, help, exit codes, and fresh fictional inventory for each invocation. Preserve earlier documentation and controls. |
+| A03-R10 | CLI stock modification, interactive menus, persistence, databases, networking, graphical interfaces, external dependencies, installers and unrelated refactoring are outside scope. |
+
+### Automated acceptance matrix
+
+| Test ID | Operation | Expected result |
+| --- | --- | --- |
+| A03-AT-01 | Format initial inventory | Exact five-line initial report with total `32` |
+| A03-AT-02 | Format `{"washer": 0, "nut": 20, "bolt": 12}` | Same exact initial report regardless of insertion order |
+| A03-AT-03 | Format empty inventory | Header and `Total units: 0` only |
+| A03-AT-04 | Format `{"washer": 0}` | Header, `washer: 0`, `Total units: 0` |
+| A03-AT-05 | Format `{"bolt": 12, "Bolt": 2}` | `Bolt: 2` precedes `bolt: 12`; total `14` |
+| A03-AT-06 | Format `{" bolt ": 2, "bolt": 12}` | Exact whitespace preserved; spaced identifier first; total `14` |
+| A03-AT-07 | Format `{"nut": 1000, "bolt": 25}` | Sorted item lines; total `1025` |
+| A03-AT-08 | Format inventory and compare against snapshot | Entire dictionary unchanged |
+| A03-AT-09 | Format identical inventory twice | Identical returned strings |
+| A03-AT-10 | Capture stdout and stderr during formatting | Both empty; return value is a string |
+| A03-AT-11 | Add 5 bolts, then format | Bolt quantity `17`; total `37`; other quantities unchanged |
+| A03-AT-12 | Add 3 hammers, then format | Sorted report includes `hammer: 3`; total `35` |
+| A03-AT-13 | Remove 5 bolts, then format | Bolt quantity `7`; total `27` |
+| A03-AT-14 | Remove all 12 bolts, then format | Report retains `bolt: 0`; total `20` |
+| A03-AT-15 | Add 5 bolts, remove 3 nuts, add 4 hammers, then format | Bolt `17`, hammer `4`, nut `17`, washer `0`; total `38` |
+| A03-AT-16 | Attempt excessive removal of 13 bolts, then format | `ValueError`; complete report unchanged |
+| A03-AT-17 | Call `main([])` with captured streams | Return `0`; exact initial report plus newline; empty stderr |
+| A03-AT-18 | Call `main(["--help"])` | Return `0`; exact help output; empty stderr |
+| A03-AT-19 | Call `main(["-h"])` | Return `0`; exact help output; empty stderr |
+| A03-AT-20 | Call `main(["unknown"])` | Return `2`; empty stdout; exact error output |
+| A03-AT-21 | Call `main(["--help", "unknown"])` | Return `2`; empty stdout; exact error output; argument list unchanged |
+| A03-AT-22 | Execute CLI module in a fresh subprocess with no arguments | Process exit `0`; exact initial report plus newline; empty stderr |
+| A03-AT-23 | Execute CLI module in a fresh subprocess with invalid argument | Process exit `2`; empty stdout; exact error output |
+| A03-AT-24 | Import both new modules in a fresh subprocess | Process exit `0`; empty stdout and stderr |
+
+The cumulative suite includes 12 B00, 20 A01, 28 A02 and 24 A03 tests. All 84 must pass with process exit code `0` using `python -B -m unittest discover -s tests -v` from the repository root.
