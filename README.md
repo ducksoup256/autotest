@@ -35,3 +35,16 @@ add_stock(inventory, "hammer", 3)  # 3
 ```
 
 The item must be a string containing at least one non-whitespace character. Valid identifiers retain their exact spelling and whitespace. The quantity must be a positive integer. Invalid types, including Boolean quantities, raise `TypeError`. Empty or whitespace-only identifiers and nonpositive integer quantities raise `ValueError`. Rejected additions leave the entire inventory unchanged.
+
+## Removing stock
+
+Use `remove_stock` to decrease an existing item's quantity in place and return the remaining stock.
+
+```python
+from workshop.inventory import create_inventory, remove_stock
+
+inventory = create_inventory()
+remove_stock(inventory, "bolt", 5)  # 7
+```
+
+Removing all available stock leaves the item present with quantity zero. The item and quantity use the same validation rules as stock addition. An unknown item raises `KeyError`; insufficient stock raises `ValueError`. Rejected removals leave the entire inventory unchanged.
