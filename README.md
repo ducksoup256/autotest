@@ -48,3 +48,30 @@ remove_stock(inventory, "bolt", 5)  # 7
 ```
 
 Removing all available stock leaves the item present with quantity zero. The item and quantity use the same validation rules as stock addition. An unknown item raises `KeyError`; insufficient stock raises `ValueError`. Rejected removals leave the entire inventory unchanged.
+
+## Reporting inventory
+
+Use `format_inventory` to produce a sorted report of any inventory, including zero-stock items and the total quantity. It returns a string without a trailing newline and leaves the inventory unchanged.
+
+```python
+from workshop.inventory import create_inventory
+from workshop.reporting import format_inventory
+
+report = format_inventory(create_inventory())
+```
+
+Run the read-only command-line report from the repository root:
+
+```sh
+python -B -m workshop.cli
+```
+
+```text
+Workshop inventory
+bolt: 12
+nut: 20
+washer: 0
+Total units: 32
+```
+
+Each CLI invocation starts with a fresh fictional inventory. To display help, run `python -B -m workshop.cli --help` or use `-h`. Reports and help end with one newline on standard output and return exit code `0`. Unsupported arguments produce an error on standard error and return exit code `2`.
