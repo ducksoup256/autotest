@@ -68,3 +68,53 @@ Run the cumulative suite from the repository root with `python -B -m unittest di
 | A01-AT-20 | Add 2 to identifier `" bolt "` | Return `2`; exact identifier stored; `bolt` remains `12` |
 
 The cumulative suite includes 12 B00 regression tests and 20 A01 acceptance tests. All 32 must pass with process exit code `0` using `python -B -m unittest discover -s tests -v` from the repository root.
+
+## A02 stock removal
+
+| Requirement | Contract |
+| --- | --- |
+| A02-R01 | `remove_stock(inventory: dict[str, int], item: str, quantity: int) -> int` modifies the supplied inventory in place and returns the remaining quantity. |
+| A02-R02 | Subtract the requested amount, support repeated removals and items introduced by stock addition, preserve unrelated entries and case-sensitive identifiers. |
+| A02-R03 | Removing the exact available quantity sets stock to integer zero and retains the item. |
+| A02-R04 | Excessive removal or removal from an existing zero-stock item raises `ValueError`. An unknown identifier raises `KeyError`. Rejections cannot create entries or partially remove stock. |
+| A02-R05 | Accept positive integers subject to availability. Nonpositive integers raise `ValueError`; floating-point numbers, strings and both Booleans raise `TypeError`. |
+| A02-R06 | Accept strings containing non-whitespace characters verbatim. Empty or whitespace-only strings raise `ValueError`; non-string identifiers raise `TypeError`. |
+| A02-R07 | Validate identifier type, identifier content, quantity type, positive quantity, item existence and availability in that order before mutation. Rejections preserve the entire dictionary. No output, prompts, file or network access, or global-state changes. Malformed inventories are outside scope. |
+| A02-R08 | Preserve accepted B00 and A01 implementations, tests, and initial inventory. Removal is compatible with additions, queries and independent inventories. |
+| A02-R09 | Document removal usage, return behavior, zero-stock retention, validation and insufficient stock. Preserve existing documentation and controls. |
+| A02-R10 | CLI reporting, persistence, networking, graphical interfaces, external dependencies and unrelated refactoring remain deferred. |
+
+### Automated acceptance matrix
+
+| Test ID | Operation | Expected result |
+| --- | --- | --- |
+| A02-AT-01 | Remove 5 from `bolt` | Return `7`; stored quantity `7` |
+| A02-AT-02 | Remove 12 from `bolt` | Return `0`; `bolt` remains present with quantity `0` |
+| A02-AT-03 | Remove 2, then 3 from `bolt` | Return `10`, then `7`; final quantity `7` |
+| A02-AT-04 | Remove 5 from `bolt` | Entire inventory equals bolt 7, nut 20, washer 0 |
+| A02-AT-05 | Add 5 to `bolt`, then remove 3 | Addition returns `17`; removal returns `14`; stored quantity `14` |
+| A02-AT-06 | Add new item `hammer` with quantity 4, then remove 2 | Return `2`; stored quantity `2` |
+| A02-AT-07 | Remove 1 from `nut`, then query using `get_stock()` | Removal and query both return `19` |
+| A02-AT-08 | Remove stock from one of two independent inventories | First inventory updated; second unchanged |
+| A02-AT-09 | Add 3 to `Bolt`, then remove 2 from `Bolt` | Return `1`; `Bolt` equals `1`; `bolt` remains `12` |
+| A02-AT-10 | Add 3 to `" bolt "`, then remove 2 from that exact identifier | Return `1`; exact identifier retained; `bolt` remains `12` |
+| A02-AT-11 | Remove 13 from `bolt` | `ValueError`; inventory unchanged |
+| A02-AT-12 | Remove 1 from `washer` | `ValueError`; inventory unchanged |
+| A02-AT-13 | Remove 1 from unknown item `hammer` | `KeyError`; inventory unchanged |
+| A02-AT-14 | Remove 1 from `Bolt` | `KeyError`; inventory unchanged |
+| A02-AT-15 | Remove 1 from `bolt` in an empty inventory | `KeyError`; dictionary remains empty |
+| A02-AT-16 | Remove all 12 bolts, then attempt to remove another | First removal returns `0`; second raises `ValueError`; depleted entry remains present and unchanged |
+| A02-AT-17 | Remove 0 from `bolt` | `ValueError`; inventory unchanged |
+| A02-AT-18 | Remove -3 from `bolt` | `ValueError`; inventory unchanged |
+| A02-AT-19 | Remove 1.5 from `bolt` | `TypeError`; inventory unchanged |
+| A02-AT-20 | Remove string `"5"` from `bolt` | `TypeError`; inventory unchanged |
+| A02-AT-21 | Remove `True` from `bolt` | `TypeError`; inventory unchanged |
+| A02-AT-22 | Remove `False` from `bolt` | `TypeError`; inventory unchanged |
+| A02-AT-23 | Remove 3 using identifier `""` | `ValueError`; inventory unchanged |
+| A02-AT-24 | Remove 3 using identifier `"  "` | `ValueError`; inventory unchanged |
+| A02-AT-25 | Remove 3 using integer identifier `123` | `TypeError`; inventory unchanged |
+| A02-AT-26 | Remove 0 from unknown item `hammer` | `ValueError`, not `KeyError`; inventory unchanged |
+| A02-AT-27 | Remove `True` from unknown item `hammer` | `TypeError`, not `KeyError`; inventory unchanged |
+| A02-AT-28 | Remove `True` using empty identifier `""` | `ValueError`, not `TypeError`; inventory unchanged |
+
+The cumulative suite includes 12 B00, 20 A01 and 28 A02 tests. All 60 must pass with process exit code `0` using `python -B -m unittest discover -s tests -v` from the repository root.
