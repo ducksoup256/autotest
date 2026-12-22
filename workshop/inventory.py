@@ -43,7 +43,7 @@ def remove_stock(
         raise ValueError("Quantity must be positive")
     if item not in inventory:
         raise KeyError(item)
-    if quantity >= inventory[item]:
+    if quantity > inventory[item]:
         raise ValueError("Insufficient stock")
 
     inventory[item] -= quantity
